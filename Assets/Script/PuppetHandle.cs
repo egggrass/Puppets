@@ -51,7 +51,7 @@ public class PuppetHandle : MonoBehaviour,
                 out lastPointerPosition))
             return;
 
-        activePointerId = eventData.pointerId;
+        TryHold(eventData.pointerId);
     }
 
     public void OnInitializePotentialDrag(PointerEventData eventData)
@@ -71,6 +71,38 @@ public class PuppetHandle : MonoBehaviour,
 
         Vector2 displacement = currentPosition - lastPointerPosition;
         lastPointerPosition = currentPosition;
+        Move(eventData.pointerId, displacement);
+    }
+
+    public void OnPointerUp(PointerEventData eventData)
+    {
+        if (eventData.button == PointerEventData.InputButton.Left)
+            Release(eventData.pointerId);
+    }
+
+    // Hold / Move / Release are also used by controls placed away from the joint (see PuppetRodControl).
+    public bool TryHold(int pointerId)
+    {
+        if (activePointerId.HasValue)
+            return false;
+
+        activePointerId = pointerId;
+        return true;
+    }
+
+    public bool IsHeldBy(int pointerId)
+    {
+        return activePointerId == pointerId;
+    }
+
+    // displacement is in stage units.
+    public void Move(int pointerId, Vector2 displacement)
+    {
+        if (activePointerId != pointerId)
+            return;
+
+        // The handles live inside the puppet, which may be scaled relative to the stage.
+        float puppetScale = puppetRoot.localScale.x;
 
         if (otherFoot != null && otherFoot.activePointerId.HasValue)
         {
@@ -78,24 +110,23 @@ public class PuppetHandle : MonoBehaviour,
             puppetRoot.anchoredPosition += bodyDisplacement;
 
             // 父物体已经带这只脚移动了一半，补上剩下的位移。
-            handle.anchoredPosition += displacement - bodyDisplacement;
+            handle.anchoredPosition += (displacement - bodyDisplacement) / puppetScale;
 
             // 抵消父物体对另一只脚的位移，让它留在自己的手指下。
-            otherFoot.handle.anchoredPosition -= bodyDisplacement;
+            otherFoot.handle.anchoredPosition -= bodyDisplacement / puppetScale;
 
             UpdateLink();
             otherFoot.UpdateLink();
             return;
         }
 
-        handle.anchoredPosition += displacement;
+        handle.anchoredPosition += displacement / puppetScale;
         UpdateLink();
     }
 
-    public void OnPointerUp(PointerEventData eventData)
+    public void Release(int pointerId)
     {
-        if (activePointerId == eventData.pointerId &&
-            eventData.button == PointerEventData.InputButton.Left)
+        if (activePointerId == pointerId)
             activePointerId = null;
     }
 
